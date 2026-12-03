@@ -2,9 +2,9 @@
 Django settings for Miyabi E-commerce.
 
 Local development:
-- SQLite database
-- Local media storage
-- Console email backend
+- Neon PostgreSQL if DATABASE_URL is set in .env, otherwise SQLite
+- Local media storage (Cloudinary if its keys are set)
+- Console email backend (SMTP if email credentials are set)
 
 Production (Vercel):
 - PostgreSQL database (Neon)
@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 
 import dj_database_url
+from dotenv import load_dotenv
 
 
 # ==========================================================
@@ -24,6 +25,10 @@ import dj_database_url
 # ==========================================================
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Load local variables from .env (next to manage.py).
+# Variables already set by the host (Vercel) are not overwritten.
+load_dotenv(BASE_DIR / ".env")
 
 
 # ==========================================================
@@ -41,10 +46,12 @@ IS_HOSTED = (
 # SECURITY
 # ==========================================================
 
-SECRET_KEY = os.environ.get(
-    "SECRET_KEY",
-    "django-insecure-local-development-key-change-before-production",
-)
+SECRET_KEY = os.environ.get("SECRET_KEY")
+
+if not SECRET_KEY:
+    if IS_HOSTED:
+        raise RuntimeError("SECRET_KEY is missing!")
+    SECRET_KEY = "django-insecure-local-development-key-change-before-production"
 
 DEBUG = os.environ.get(
     "DEBUG",
@@ -171,20 +178,25 @@ TEMPLATES = [
 # DATABASE
 # ==========================================================
 
-DATABASE_URL = os.environ.get("DATABASE_URL")
+# strip() removes stray spaces or quotes pasted around the URL.
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip().strip("\"'")
+
+if IS_HOSTED and not DATABASE_URL:
+    raise RuntimeError(
+        "DATABASE_URL is missing! "
+        "Production must use PostgreSQL."
+    )
 
 if DATABASE_URL:
-    # Neon / PostgreSQL. conn_max_age=0 closes the connection after each
-    # request, which is what serverless platforms like Vercel need.
     DATABASES = {
         "default": dj_database_url.parse(
             DATABASE_URL,
             conn_max_age=0,
+            conn_health_checks=True,
             ssl_require=True,
         )
     }
 else:
-    # Local development database
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
@@ -248,9 +260,9 @@ STORAGES = {
 # MEDIA FILES
 # ==========================================================
 
-MEDIA_URL = '/media/'
+MEDIA_URL = "/media/"
 
-MEDIA_ROOT = os.path.join(BASE_DIR,'media')
+MEDIA_ROOT = BASE_DIR / "media"
 
 if USE_CLOUDINARY:
     CLOUDINARY_STORAGE = {
