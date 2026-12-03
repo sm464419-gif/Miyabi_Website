@@ -154,11 +154,15 @@ def cart_clear(request):
     cart.clear()
     return redirect("cart:cart_detail")
 
+
 @login_required(login_url="/accounts/login/")
 def cart_detail(request):
-    return render(request, 'cart/cart_detail.html')
-
-
+    cart = request.session.get('cart') or {}
+    total = sum(
+        int(float(item['price'])) * int(item['quantity'])
+        for item in cart.values()
+    )
+    return render(request, 'cart/cart_detail.html', {'cart_total_amount': total})
 # ════════════════════════════════════════════════
 #  COUPON — apply & remove
 # ════════════════════════════════════════════════
